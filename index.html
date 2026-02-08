@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Image Studio — Responsible Image Generation</title>
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Force mobile view behavior so the input bar isn't hidden on mobile -->
+  <style>
+    /* CRITICAL MOBILE VIEW (100dvh) */
+    body { min-height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    /* Keep footer input visible and not crushed */
+    .footer-input { flex-shrink: 0; }
+    /* small scrollbar for project list */
+    .thin-scroll::-webkit-scrollbar { height: 8px; width: 8px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 4px; }
+    /* Simple message bubble max width */
+    .msg { max-width: 68ch; word-wrap: break-word; }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-900">
+
+  <!-- Hidden system prompt (kept in JS) -->
+  <!-- Layout: Header (top), below: main flex with sidebar + content, footer at bottom -->
+
+  <!-- HEADER -->
+  <header class="flex items-center justify-between px-4 py-3 bg-white border-b">
+    <div class="flex items-center gap-3">
+      <!-- Traffic dots -->
+      <div class="flex gap-1 items-center">
+        <span class="w-3 h-3 rounded-full bg-red-500 shadow-sm"></span>
+        <span class="w-3 h-3 rounded-full bg-yellow-400 shadow-sm"></span>
+        <span class="w-3 h-3 rounded-full bg-green-500 shadow-sm"></span>
+      </div>
+      <h1 class="text-lg font-semibold">AI Image Studio</h1>
+      <span class="text-sm text-gray-500 ml-2">Responsible image generation</span>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <!-- Toggle preview / code -->
+      <div class="inline-flex rounded-md bg-gray-50 p-1">
+        <button id="btnPreview" class="px-3 py-1 rounded text-sm font-medium bg-white">Preview</button>
+        <button id="btnCode" class="px-3 py-1 rounded text-sm font-medium">Code</button>
+      </div>
+
+      <!-- Download index.html -->
+      <button id="btnDownload" class="px-3 py-1 bg-blue-600 text-white rounded text-sm shadow">Download index.html</button>
+
+      <!-- Settings -->
+      <button id="openSettings" title="Settings" class="p-2 rounded hover:bg-gray-100">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0a1.724 1.724 0 002.38 1.116c.95-.436 2.09.346 1.83 1.4a1.724 1.724 0 00.487 1.81c.676.676.676 1.77 0 2.447a1.724 1.724 0 00-.487 1.81c.26 1.053-.88 1.836-1.83 1.4a1.724 1.724 0 00-2.38 1.116c-.299.921-1.602.921-1.902 0a1.724 1.724 0 00-2.38-1.116c-.95.436-2.09-.346-1.83-1.4a1.724 1.724 0 00-.487-1.81c-.676-.676-.676-1.77 0-2.447a1.724 1.724 0 00.487-1.81c-.26-1.053.88-1.836 1.83-1.4a1.724 1.724 0 002.38-1.116z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN -->
+  <main class="flex flex-1 overflow-hidden">
+    <!-- SIDEBAR (LEFT) -->
+    <aside class="w-72 bg-white border-r flex flex-col">
+      <div class="p-4 border-b">
+        <button id="btnNewProject" class="w-full bg-blue-600 text-white py-2 rounded">+ New Project</button>
+      </div>
+
+      <div id="projectList" class="flex-1 overflow-auto thin-scroll p-3 space-y-2">
+        <!-- dynamically populated -->
+      </div>
+
+      <div class="p-4 border-t">
+        <button id="openSettingsBottom" class="w-full flex items-center justify-between">
+          <span>Settings</span>
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-500" viewBox="0 0 20 20" fill="currentColor">
+            <path d="M11.3 1.046a1 1 0 00-2.6 0l-.28 1.03a7.002 7.002 0 00-1.9.75l-.9-.52a1 1 0 00-1.1 1.66l.9.52a6.99 6.99 0 000 2.1l-.9.52a1 1 0 00.1 1.66l.9.52a7.002 7.002 0 001.9.75l.28 1.03a1 1 0 002.6 0l.28-1.03a7.002 7.002 0 001.9-.75l.9.52a1 1 0 001.1-1.66l-.9-.52a6.99 6.99 0 000-2.1l.9-.52a1 1 0 00-.1-1.66l-.9-.52a7.002 7.002 0 00-1.9-.75l-.28-1.03z" />
+            <path d="M10 13a3 3 0 100-6 3 3 0 000 6z" />
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- CONTENT -->
+    <section class="flex-1 flex flex-col">
+      <!-- message area -->
+      <div id="messagesWrap" class="flex-1 overflow-auto p-6 thin-scroll bg-gradient-to-b from-white to-gray-50">
+        <!-- messages dynamically injected -->
+      </div>
+
+      <!-- code view (hidden by default) -->
+      <div id="codeView" class="hidden h-60 overflow-auto p-4 bg-gray-800 text-green-200 font-mono text-sm">
+        <pre id="codeContent" class="whitespace-pre-wrap"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="bg-white border-t p-3 footer-input">
+    <div class="max-w-5xl mx-auto flex gap-3 items-end">
+      <textarea id="inputBox" rows="2" class="flex-1 p-3 rounded border resize-none" placeholder="Describe the image you want to generate... (Be responsible!)"></textarea>
+      <div class="flex flex-col gap-2 items-end">
+        <button id="btnSend" class="px-4 py-2 bg-green-600 text-white rounded">Send</button>
+        <div class="text-xs text-gray-500">Model: <span id="currentModelLabel">deepseek/deepseek-r1:free</span></div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- SETTINGS MODAL -->
+  <div id="settingsModal" class="fixed inset-0 hidden items-center justify-center bg-black/40 z-50">
+    <div class="bg-white w-full max-w-2xl rounded shadow p-6">
+      <h2 class="text-lg font-semibold mb-4">Settings</h2>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700">API URL</label>
+          <input id="apiUrl" type="text" class="mt-1 block w-full rounded border p-2" value="https://openrouter.ai/api/v1/chat/completions" />
+          <p class="text-xs text-gray-500 mt-1">Default is OpenRouter chat completions endpoint. Do NOT use OpenAI's internal URL here.</p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700">API Key</label>
+          <input id="apiKey" type="password" class="mt-1 block w-full rounded border p-2" placeholder="sk-..." />
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700">Model ID</label>
+          <input id="modelId" type="text" class="mt-1 block w-full rounded border p-2" value="deepseek/deepseek-r1:free" />
+          <p class="text-xs text-gray-500 mt-1">Model used for generation.</p>
+        </div>
+
+        <div>
+          <label class="inline-flex items-center">
+            <input id="safetyToggle" type="checkbox" class="form-checkbox" checked>
+            <span class="ml-2 text-sm">Enable client-side safety checks (recommended)</span>
+          </label>
+          <p class="text-xs text-gray-500 mt-1">This client-side check is not a substitute for server-side moderation. Always run moderation server-side for production.</p>
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <button id="btnCloseSettings" class="px-3 py-2 rounded border">Close</button>
+          <button id="btnSaveSettings" class="px-3 py-2 rounded bg-blue-600 text-white">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**************************************************************************
+     * Hidden system prompt constant (kept in JS scope for "SYSTEM_PROMPT" use)
+     * The UI will include this system prompt in every request (hidden).
+     **************************************************************************/
+    const SYSTEM_PROMPT = "You are a web developer and assistant that only outputs structured JSON when asked. For image generation requests, return a JSON object with fields {type:'image', images:[{url:'...', alt:'...'}], promptUsed:'...'}. NEVER return HTML that could execute on the client. Keep responses concise.";
+
+    /**************************************************************************
+     * LocalStorage keys & default settings
+     **************************************************************************/
+    const LS_KEYS = {
+      PROJECTS: 'ai_image_studio_projects_v1',
+      SETTINGS: 'ai_image_studio_settings_v1',
+      ACTIVE: 'ai_image_studio_active_project_v1'
+    };
+
+    const defaultSettings = {
+      apiUrl: 'https://openrouter.ai/api/v1/chat/completions', // Forced default
+      apiKey: '',
+      modelId: 'deepseek/deepseek-r1:free',
+      safetyToggle: true
+    };
+
+    /**************************************************************************
+     * Simple client-side moderation: BLACKLIST KEYWORDS
+     * IMPORTANT: THIS IS NOT SUFFICIENT FOR PRODUCTION.
+     * Add server-side moderation & model-based moderation in production.
+     **************************************************************************/
+    const BLACKLIST = [
+      // sexual content with minors / illegal content
+      'child', 'minor', 'underage', 'rape', 'bestiality', 'porn',
+      // obviously violent / illegal:
+      'bomb', 'kill', 'terrorist', 'illegal drugs', 'explosive',
+      // other obviously disallowed words (extend as needed)
+    ];
+
+    /**************************************************************************
+     * App state variables
+     **************************************************************************/
+    let settings = loadSettings();
+    let projects = loadProjects();
+    let activeProjectId = localStorage.getItem(LS_KEYS.ACTIVE) || null;
+
+    // If no projects, create a default one
+    if (!projects || Object.keys(projects).length === 0) {
+      const id = createProject('Default Project');
+      activeProjectId = id;
+      saveActiveProject(id);
+    } else if (!activeProjectId || !projects[activeProjectId]) {
+      activeProjectId = Object.keys(projects)[0];
+      saveActiveProject(activeProjectId);
+    }
+
+    /**************************************************************************
+     * DOM references
+     **************************************************************************/
+    const projectListEl = document.getElementById('projectList');
+    const messagesWrap = document.getElementById('messagesWrap');
+    const inputBox = document.getElementById('inputBox');
+    const btnSend = document.getElementById('btnSend');
+    const btnNewProject = document.getElementById('btnNewProject');
+    const openSettings = document.getElementById('openSettings');
+    const openSettingsBottom = document.getElementById('openSettingsBottom');
+    const settingsModal = document.getElementById('settingsModal');
+    const btnCloseSettings = document.getElementById('btnCloseSettings');
+    const btnSaveSettings = document.getElementById('btnSaveSettings');
+    const apiUrlInput = document.getElementById('apiUrl');
+    const apiKeyInput = document.getElementById('apiKey');
+    const modelIdInput = document.getElementById('modelId');
+    const safetyToggle = document.getElementById('safetyToggle');
+    const btnDownload = document.getElementById('btnDownload');
+    const btnPreview = document.getElementById('btnPreview');
+    const btnCode = document.getElementById('btnCode');
+    const codeView = document.getElementById('codeView');
+    const codeContent = document.getElementById('codeContent');
+    const currentModelLabel = document.getElementById('currentModelLabel');
+
+    // initialize UI with settings
+    apiUrlInput.value = settings.apiUrl;
+    apiKeyInput.value = settings.apiKey;
+    modelIdInput.value = settings.modelId;
+    safetyToggle.checked = settings.safetyToggle;
+    currentModelLabel.textContent = settings.modelId;
+
+    /**************************************************************************
+     * Utility: Save / Load Settings & Projects
+     **************************************************************************/
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(LS_KEYS.SETTINGS);
+        if (!raw) return {...defaultSettings};
+        return {...defaultSettings, ...JSON.parse(raw)};
+      } catch (e) {
+        console.warn('Failed to load settings, using defaults', e);
+        return {...defaultSettings};
+      }
+    }
+
+    function saveSettings() {
+      localStorage.setItem(LS_KEYS.SETTINGS, JSON.stringify(settings));
+    }
+
+    function loadProjects() {
+      try {
+        const raw = localStorage.getItem(LS_KEYS.PROJECTS);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        console.warn('Failed to load projects', e);
+        return {};
+      }
+    }
+
+    function saveProjects() {
+      localStorage.setItem(LS_KEYS.PROJECTS, JSON.stringify(projects));
+    }
+
+    function saveActiveProject(id) {
+      activeProjectId = id;
+      localStorage.setItem(LS_KEYS.ACTIVE, id);
+      renderProjects();
+      renderMessages();
+    }
+
+    /**************************************************************************
+     * Project management
+     **************************************************************************/
+    function createProject(name = 'New Project') {
+      const id = 'p_' + Date.now();
+      projects[id] = { id, name, messages: [] };
+      saveProjects();
+      return id;
+    }
+
+    function renameProject(id, newName) {
+      if (projects[id]) {
+        projects[id].name = newName;
+        saveProjects();
+        renderProjects();
+      }
+    }
+
+    function deleteProject(id) {
+      if (!confirm('Delete project? This cannot be undone.')) return;
+      delete projects[id];
+      saveProjects();
+      const remaining = Object.keys(projects);
+      if (remaining.length) saveActiveProject(remaining[0]);
+      else {
+        const id2 = createProject('Default Project');
+        saveActiveProject(id2);
+      }
+    }
+
+    /**************************************************************************
+     * Render project list
+     **************************************************************************/
+    function renderProjects() {
+      projectListEl.innerHTML = '';
+      for (const [id, p] of Object.entries(projects)) {
+        const el = document.createElement('div');
+        el.className = 'p-2 rounded hover:bg-gray-50 flex items-center justify-between';
+        if (id === activeProjectId) el.classList.add('bg-blue-50', 'border-l-4', 'border-blue-600');
+
+        const name = document.createElement('div');
+        name.className = 'text-sm font-medium';
+        name.textContent = p.name;
+        name.onclick = () => saveActiveProject(id);
+
+        const actions = document.createElement('div');
+        actions.className = 'flex items-center gap-2';
+
+        const renameBtn = document.createElement('button');
+        renameBtn.className = 'text-xs text-gray-500';
+        renameBtn.textContent = 'Rename';
+        renameBtn.onclick = () => {
+          const nn = prompt('Project name', p.name);
+          if (nn) renameProject(id, nn);
+        };
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'text-xs text-red-500';
+        delBtn.textContent = 'Delete';
+        delBtn.onclick = () => deleteProject(id);
+
+        actions.appendChild(renameBtn);
+        actions.appendChild(delBtn);
+
+        el.appendChild(name);
+        el.appendChild(actions);
+        projectListEl.appendChild(el);
+      }
+    }
+
+    /**************************************************************************
+     * Render messages (chat history)
+     **************************************************************************/
+    function renderMessages() {
+      messagesWrap.innerHTML = '';
+      const project = projects[activeProjectId];
+      if (!project) return;
+
+      for (const msg of project.messages) {
+        const msgEl = document.createElement('div');
+        msgEl.className = 'mb-4';
+
+        if (msg.role === 'system') {
+          // hidden system messages not shown, but optionally show small note
+          continue;
+        } else if (msg.role === 'user') {
+          msgEl.innerHTML = `
+            <div class="flex justify-end">
+              <div class="msg bg-blue-600 text-white p-3 rounded-lg rounded-tr-none">
+                <div class="whitespace-pre-wrap">${escapeHtml(msg.content)}</div>
+                <div class="text-xs text-white/70 mt-2">You</div>
+              </div>
+            </div>`;
+        } else if (msg.role === 'assistant') {
+          // Attempt to parse assistant content as JSON (we asked system to return JSON)
+          let parsed = null;
+          try { parsed = JSON.parse(msg.content); } catch (e) { /* not JSON */ }
+
+          if (parsed && parsed.type === 'image' && Array.isArray(parsed.images)) {
+            // render images
+            const imagesHtml = parsed.images.map(img => {
+              if (img.url && (img.url.startsWith('data:') || img.url.startsWith('http'))) {
+                return `<figure class="mb-2">
+                          <img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.alt||'generated image')}" class="rounded max-w-full border"/>
+                          <figcaption class="text-xs text-gray-500 mt-1">${escapeHtml(img.alt||'Generated image')}</figcaption>
+                        </figure>`;
+              }
+              return '';
+            }).join('');
+            msgEl.innerHTML = `<div class="flex"><div class="msg bg-white p-3 rounded-lg rounded-bl-none shadow-sm">${imagesHtml}<div class="text-xs text-gray-500 mt-2">Model</div></div></div>`;
+          } else {
+            // plain text assistant content
+            msgEl.innerHTML = `<div class="flex"><div class="msg bg-white p-3 rounded-lg rounded-bl-none shadow-sm whitespace-pre-wrap">${escapeHtml(msg.content)}<div class="text-xs text-gray-500 mt-2">Model</div></div></div>`;
+          }
+        }
+
+        messagesWrap.appendChild(msgEl);
+      }
+
+      // scroll to bottom
+      messagesWrap.scrollTop = messagesWrap.scrollHeight;
+      // update code view
+      codeContent.textContent = project.messages.map(m => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
+    }
+
+    /**************************************************************************
+     * Send flow: prepare messages, safety check, fetch with anti-crash JSON logic
+     **************************************************************************/
+    btnSend.addEventListener('click', async () => {
+      const prompt = inputBox.value.trim();
+      if (!prompt) return;
+
+      // client-side moderation (simple)
+      if (settings.safetyToggle && isPromptBlacklisted(prompt)) {
+        alert('Prompt blocked by client-side safety rules. Please remove disallowed content.');
+        return;
+      }
+
+      // Append user message
+      const project = projects[activeProjectId];
+      project.messages.push({ role: 'user', content: prompt, time: Date.now() });
+      saveProjects();
+      renderMessages();
+
+      inputBox.value = '';
+      // Prepare payload for OpenRouter-like chat completions
+      const payload = {
+        model: settings.modelId,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          ...project.messages.filter(m => m.role !== 'system') // include chat context
+        ],
+        // adjust other params as needed
+        max_tokens: 1024,
+        temperature: 0.8,
+      };
+
+      // Show a temporary assistant "thinking" placeholder
+      const thinkingMsg = { role: 'assistant', content: JSON.stringify({ type: 'status', message: 'generating...' }), time: Date.now() };
+      project.messages.push(thinkingMsg);
+      saveProjects();
+      renderMessages();
+
+      try {
+        // Anti-crash: read response as text first
+        const headers = {
+          'Content-Type': 'application/json',
+        };
+        if (settings.apiKey) headers['Authorization'] = 'Bearer ' + settings.apiKey;
+
+        const response = await fetch(settings.apiUrl, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+        });
+
+        const text = await response.text();
+        if (!response.ok) {
+          // remove thinking placeholder
+          project.messages = project.messages.filter(m => m !== thinkingMsg);
+          saveProjects();
+          renderMessages();
+          alert('API Error: ' + text);
+          return;
+        }
+
+        // parse JSON safely
+        let data;
+        try {
+          data = JSON.parse(text);
+        } catch (e) {
+          project.messages = project.messages.filter(m => m !== thinkingMsg);
+          saveProjects();
+          renderMessages();
+          alert('Failed to parse API JSON: ' + e.message);
+          return;
+        }
+
+        // Example OpenRouter/ChatCompletion response parsing:
+        // this part may need adjustment to match the provider's exact response shape
+        // We'll try several patterns to be robust.
+        let assistantContent = null;
+        if (data.choices && data.choices[0] && (data.choices[0].message || data.choices[0].text)) {
+          // Chat-style
+          assistantContent = data.choices[0].message ? data.choices[0].message.content : data.choices[0].text;
+        } else if (data.output && typeof data.output === 'string') {
+          assistantContent = data.output;
+        } else if (data.result) {
+          assistantContent = JSON.stringify(data.result);
+        } else {
+          assistantContent = JSON.stringify(data);
+        }
+
+        // Remove thinking placeholder & append assistant message
+        project.messages = project.messages.filter(m => m !== thinkingMsg);
+        project.messages.push({ role: 'assistant', content: assistantContent, time: Date.now() });
+        saveProjects();
+        renderMessages();
+      } catch (err) {
+        // remove thinking placeholder
+        project.messages = project.messages.filter(m => m !== thinkingMsg);
+        saveProjects();
+        renderMessages();
+        alert('Network/Error: ' + err.message);
+      }
+    });
+
+    /**************************************************************************
+     * Simple blacklist check
+     **************************************************************************/
+    function isPromptBlacklisted(text) {
+      const normalized = text.toLowerCase();
+      return BLACKLIST.some(kw => normalized.includes(kw));
+    }
+
+    /**************************************************************************
+     * Escape HTML helper
+     **************************************************************************/
+    function escapeHtml(unsafe) {
+      return String(unsafe)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    /**************************************************************************
+     * Settings modal events
+     **************************************************************************/
+    openSettings.addEventListener('click', () => settingsModal.classList.remove('hidden'), settingsModal.classList.add('flex'));
+    openSettingsBottom.addEventListener('click', () => settingsModal.classList.remove('hidden'), settingsModal.classList.add('flex'));
+    btnCloseSettings.addEventListener('click', () => settingsModal.classList.add('hidden'));
+    btnSaveSettings.addEventListener('click', () => {
+      // Save settings from inputs
+      settings.apiUrl = apiUrlInput.value.trim() || defaultSettings.apiUrl;
+      settings.apiKey = apiKeyInput.value.trim();
+      settings.modelId = modelIdInput.value.trim() || defaultSettings.modelId;
+      settings.safetyToggle = safetyToggle.checked;
+      saveSettings();
+      currentModelLabel.textContent = settings.modelId;
+      settingsModal.classList.add('hidden');
+      alert('Settings saved locally. For security, keep your API key safe. Server-side storage is recommended for production use.');
+    });
+
+    /**************************************************************************
+     * New project
+     **************************************************************************/
+    btnNewProject.addEventListener('click', () => {
+      const name = prompt('Project name', 'Untitled');
+      const id = createProject(name || 'Untitled');
+      saveProjects();
+      saveActiveProject(id);
+    });
+
+    /**************************************************************************
+     * Download index.html (downloads current page HTML to local file)
+     **************************************************************************/
+    btnDownload.addEventListener('click', () => {
+      // Grab the current document's HTML and download as index.html
+      // NOTE: Downloading the live DOM may include API keys in localStorage; be careful.
+      const html = '<!doctype html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([html], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      alert('Downloaded a snapshot of the current page as index.html. Review the file before sharing (it may contain local data).');
+    });
+
+    /**************************************************************************
+     * Preview / Code toggles
+     **************************************************************************/
+    btnPreview.addEventListener('click', () => {
+      btnPreview.classList.add('bg-white');
+      btnCode.classList.remove('bg-white');
+      codeView.classList.add('hidden');
+      // show messages (already shown)
+    });
+    btnCode.addEventListener('click', () => {
+      btnCode.classList.add('bg-white');
+      btnPreview.classList.remove('bg-white');
+      // Show code view
+      codeView.classList.remove('hidden');
+    });
+
+    /**************************************************************************
+     * Small helpers & initialization
+     **************************************************************************/
+    function init() {
+      renderProjects();
+      renderMessages();
+      // quick load settings that were persisted
+      settings = loadSettings();
+      apiUrlInput.value = settings.apiUrl;
+      apiKeyInput.value = settings.apiKey;
+      modelIdInput.value = settings.modelId;
+      safetyToggle.checked = settings.safetyToggle;
+      currentModelLabel.textContent = settings.modelId;
+    }
+
+    init();
+
+    /**************************************************************************
+     * Final notes (logged to console for developer)
+     **************************************************************************/
+    console.info('AI Image Studio loaded. This UI includes client-side safety checks. For production, add server-side moderation, rate limits, secure API key storage, and logging/reporting of abusive attempts. Do NOT use this UI to bypass content moderation policies.');
+  </script>
+</body>
+</html>
